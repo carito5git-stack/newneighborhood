@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Neighborhood - Map Activity</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#f3f7fb;color:#263746}
+.page{max-width:1250px;margin:auto;padding:20px}
+h1{text-align:center;margin:4px 0 7px;font-size:34px}
+.subtitle{text-align:center;color:#607080;margin:0 0 18px}
+.instructions,.places-panel,.map-card,.speaking{background:#fff;border-radius:16px;box-shadow:0 3px 12px rgba(0,0,0,.08)}
+.instructions{padding:17px 21px;margin-bottom:17px}
+.instructions h2{margin:0 0 7px;font-size:21px}
+.instructions ol{margin:6px 0 0 22px;line-height:1.65}
+.workspace{display:grid;grid-template-columns:245px 1fr;gap:17px;align-items:start}
+.places-panel{padding:14px;max-height:760px;overflow:auto}
+.places-panel h2{margin:0 0 4px;font-size:21px}
+.small{font-size:13px;color:#6b7985;margin-bottom:11px}
+#places{display:grid;gap:7px}
+.place{border:2px solid #d8e1e8;border-radius:11px;padding:7px 9px;background:#fbfdff;cursor:grab;user-select:none;font-weight:bold;display:flex;align-items:center;gap:8px;font-size:14px}
+.place:active{cursor:grabbing}
+.place .emoji{font-size:24px}
+.place.used{opacity:.42}
+.map-card{padding:14px}
+.map-title{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:9px}
+.map-title h2{margin:0;font-size:21px}
+button{border:0;border-radius:10px;padding:10px 14px;font-weight:bold;cursor:pointer;background:#2f6fed;color:#fff}
+button:hover{filter:brightness(.95)}
+
+/* --- REDESIGNED MAP GRAPHICS --- */
+#map{position:relative;width:100%;aspect-ratio:1.65/1;min-height:550px;overflow:hidden;border:3px solid #c8d3dc;border-radius:14px;background:#a8d99b}
+
+/* Road Geometry */
+.road{position:absolute;background:#6e7985;z-index:1}
+.road.h1{left:0;top:32%;width:100%;height:10%} /* Calle 53 */
+.road.h2{left:0;top:72%;width:100%;height:8%}  /* Calle 26 */
+.road.v1{left:35%;top:0;width:9%;height:100%} /* Carrera 13 */
+.road.v2{left:75%;top:0;width:7%;height:100%} /* Carrera 7 */
+
+/* Dashed Centerlines */
+.road .line{position:absolute;background:none;pointer-events:none}
+.road.h1 .line,.road.h2 .line{height:0;width:100%;top:50%;border-top:3px dashed #f3efbd;transform:translateY(-50%)}
+.road.v1 .line,.road.v2 .line{width:0;height:100%;left:50%;border-left:3px dashed #f3efbd;transform:translateX(-50%)}
+
+/* Roundabout at Intersecting Roads */
+.roundabout-ring{
+  position:absolute;
+  z-index:2;
+  width:140px;
+  height:140px;
+  border-radius:50%;
+  background:#6e7985;
+  left:39.5%;
+  top:37%;
+  transform:translate(-50%,-50%);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  box-shadow:0 0 0 4px rgba(0,0,0,0.05);
+}
+.roundabout-center{
+  width:64px;
+  height:64px;
+  border-radius:50%;
+  background:#82c474;
+  border:4px solid #ffffff;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  color:#1c4717;
+  font-size:9px;
+  font-weight:bold;
+  text-align:center;
+  box-shadow:inset 0 0 6px rgba(0,0,0,0.15);
+}
+
+/* Aligned Road Labels */
+.road-label{
+  position:absolute;
+  z-index:3;
+  color:#ffffff;
+  font-size:11px;
+  font-weight:bold;
+  letter-spacing:1px;
+  pointer-events:none;
+  text-shadow:0 1px 3px rgba(0,0,0,0.8);
+  white-space:nowrap;
+}
+/* Horizontal Road Names */
+.label-calle53-left{top:37%;left:8%;transform:translateY(-50%)}
+.label-calle53-right{top:37%;right:6%;transform:translateY(-50%)}
+.label-calle26{top:76%;left:8%;transform:translateY(-50%)}
+
+/* Vertical Road Names (Rotated along vertical paths) */
+.label-carrera13-top{top:12%;left:39.5%;transform:translateX(-50%) rotate(-90deg)}
+.label-carrera13-bottom{top:85%;left:39.5%;transform:translateX(-50%) rotate(-90deg)}
+.label-carrera7{top:50%;left:78.5%;transform:translateX(-50%) rotate(-90deg)}
+
+/* Dragged Place Items */
+.map-place{
+  position:absolute;
+  z-index:6;
+  min-width:92px;
+  max-width:125px;
+  padding:6px 7px;
+  border-radius:10px;
+  background:#fff;
+  border:2px solid #334e68;
+  box-shadow:0 3px 7px rgba(0,0,0,.18);
+  text-align:center;
+  cursor:grab;
+  user-select:none;
+  transform:translate(-50%,-50%);
+  font-size:12px;
+  font-weight:bold;
+}
+.map-place .emoji{font-size:23px;display:block}
+.map-place.dragging{opacity:.8}
+
+.speaking{margin-top:17px;padding:17px 21px}
+.speaking h2{margin:0 0 9px}
+.prompt{background:#eef5ff;border-left:5px solid #2f6fed;border-radius:9px;padding:13px;margin-bottom:10px;font-size:18px}
+.answer{background:#f7f7f7;border-radius:9px;padding:12px;line-height:1.65}
+.answer strong{color:#2f6fed}
+.controls{display:flex;gap:9px;flex-wrap:wrap;margin-top:10px}
+#feedback{min-height:23px;margin-top:8px;font-weight:bold}
+@media(max-width:850px){.workspace{grid-template-columns:1fr}.places-panel{order:2;max-height:none}.map-card{order:1}#map{min-height:420px}}
+</style>
+</head>
+<body>
+<div class="page">
+<h1>🏘️ My Neighborhood</h1>
+<p class="subtitle">Build your own neighborhood and practice places and prepositions!</p>
+
+<div class="instructions">
+<h2>👩‍🎓 What to do</h2>
+<ol>
+<li>Choose a place from the list.</li>
+<li>Drag it anywhere on the map. You decide where each place goes!</li>
+<li>Create your own neighborhood with Colombian-style streets, a roundabout, and different places.</li>
+<li>Work with a partner. Ask: <strong>“Where is the ___?”</strong> and answer with a complete sentence.</li>
+</ol>
+</div>
+
+<div class="workspace">
+<aside class="places-panel">
+<h2>📍 Places</h2>
+<div class="small">Drag the places onto the map.</div>
+<div id="places"></div>
+</aside>
+
+<section class="map-card">
+<div class="map-title">
+<h2>🗺️ My Map</h2>
+<button id="resetBtn">🔄 Reset Map</button>
+</div>
+<div id="map" aria-label="Neighborhood map">
+  <!-- Main Road Grids -->
+  <div class="road h1"><div class="line"></div></div> <!-- Calle 53 -->
+  <div class="road h2"><div class="line"></div></div> <!-- Calle 26 -->
+  <div class="road v1"><div class="line"></div></div> <!-- Carrera 13 -->
+  <div class="road v2"><div class="line"></div></div> <!-- Carrera 7 -->
+
+  <!-- Roundabout centered at Calle 53 & Carrera 13 -->
+  <div class="roundabout-ring">
+    <div class="roundabout-center">GLORIETA</div>
+  </div>
+
+  <!-- Aligned Street Names -->
+  <div class="road-label label-calle53-left">CALLE 53</div>
+  <div class="road-label label-calle53-right">CALLE 53</div>
+  <div class="road-label label-calle26">CALLE 26</div>
+  <div class="road-label label-carrera13-top">CARRERA 13</div>
+  <div class="road-label label-carrera13-bottom">CARRERA 13</div>
+  <div class="road-label label-carrera7">CARRERA 7</div>
+</div>
+</section>
+</div>
+
+<section class="speaking">
+<h2>🗣️ Speaking Challenge</h2>
+<div class="prompt" id="question">Click “New Question” to start.</div>
+<div class="answer">
+<strong>Sentence help:</strong><br>
+The ______ is next to the ______.<br>
+The ______ is in front of the ______.<br>
+The ______ is behind the ______.<br>
+The ______ is between the ______ and the ______.<br>
+The ______ is across from the ______.<br>
+The ______ is near the ______.
+</div>
+<div class="controls">
+<button id="newQuestion">🎲 New Question</button>
+<button id="showExample">💡 Show Example</button>
+</div>
+<div id="feedback"></div>
+</section>
+</div>
+
+<script>
+const places=[
+{id:"school",name:"School",emoji:"🏫"},
+{id:"cafe",name:"Café",emoji:"☕"},
+{id:"library",name:"Library",emoji:"📚"},
+{id:"supermarket",name:"Supermarket",emoji:"🛒"},
+{id:"store",name:"Convenience Store",emoji:"🏪"},
+{id:"park",name:"Park",emoji:"🌳"},
+{id:"hospital",name:"Hospital",emoji:"🏥"},
+{id:"bank",name:"Bank",emoji:"🏦"},
+{id:"bakery",name:"Bakery",emoji:"🍞"},
+{id:"stationery",name:"Stationery Shop",emoji:"✏️"},
+{id:"airport",name:"Airport",emoji:"✈️"},
+{id:"butcher",name:"Butcher's",emoji:"🥩"},
+{id:"pharmacy",name:"Pharmacy",emoji:"💊"},
+{id:"bookshop",name:"Bookshop",emoji:"📖"},
+{id:"postoffice",name:"Post Office",emoji:"📮"},
+{id:"restaurant",name:"Restaurant",emoji:"🍽️"},
+{id:"cinema",name:"Cinema",emoji:"🎬"},
+{id:"hotel",name:"Hotel",emoji:"🏨"},
+{id:"busstation",name:"Bus Station",emoji:"🚌"},
+{id:"petshop",name:"Pet Shop",emoji:"🐾"}
+];
+
+const placesPanel=document.getElementById("places"),map=document.getElementById("map");
+const question=document.getElementById("question"),feedback=document.getElementById("feedback");
+const placed={};let dragData=null;
+
+function renderPlaces(){
+ placesPanel.innerHTML="";
+ places.forEach(p=>{
+  const el=document.createElement("div");
+  el.className="place";el.draggable=true;el.dataset.id=p.id;
+  el.innerHTML=`<span class="emoji">${p.emoji}</span><span>${p.name}</span>`;
+  el.addEventListener("dragstart",e=>{
+   dragData={id:p.id};e.dataTransfer.setData("text/plain",p.id);
+  });
+  placesPanel.appendChild(el);
+ });
+}
+function createMapPlace(p,x,y){
+ const el=document.createElement("div");
+ el.className="map-place";el.dataset.id=p.id;
+ el.style.left=x+"%";el.style.top=y+"%";
+ el.innerHTML=`<span class="emoji">${p.emoji}</span>${p.name}`;
+ el.draggable=true;
+ el.addEventListener("dragstart",e=>{
+  dragData={id:p.id};e.dataTransfer.setData("text/plain",p.id);el.classList.add("dragging");
+ });
+ el.addEventListener("dragend",()=>el.classList.remove("dragging"));
+ let active=false;
+ el.addEventListener("pointerdown",e=>{
+  if(e.pointerType==="mouse")return;
+  active=true;el.setPointerCapture(e.pointerId);e.preventDefault();
+ });
+ el.addEventListener("pointermove",e=>{
+  if(!active)return;
+  const r=map.getBoundingClientRect();
+  let nx=((e.clientX-r.left)/r.width)*100,ny=((e.clientY-r.top)/r.height)*100;
+  nx=Math.max(6,Math.min(94,nx));ny=Math.max(7,Math.min(93,ny));
+  el.style.left=nx+"%";el.style.top=ny+"%";placed[p.id]={x:nx,y:ny};
+ });
+ el.addEventListener("pointerup",()=>active=false);
+ map.appendChild(el);placed[p.id]={x,y};
+}
+map.addEventListener("dragover",e=>e.preventDefault());
+map.addEventListener("drop",e=>{
+ e.preventDefault();if(!dragData)return;
+ const p=places.find(x=>x.id===dragData.id);if(!p)return;
+ const r=map.getBoundingClientRect();
+ let x=((e.clientX-r.left)/r.width)*100,y=((e.clientY-r.top)/r.height)*100;
+ x=Math.max(6,Math.min(94,x));y=Math.max(7,Math.min(93,y));
+ const existing=map.querySelector(`.map-place[data-id="${p.id}"]`);
+ if(existing){existing.style.left=x+"%";existing.style.top=y+"%";placed[p.id]={x,y}}
+ else createMapPlace(p,x,y);
+ updateUsed();dragData=null;
+});
+function updateUsed(){
+ document.querySelectorAll(".place").forEach(el=>el.classList.toggle("used",!!placed[el.dataset.id]));
+}
+document.getElementById("resetBtn").addEventListener("click",()=>{
+ map.querySelectorAll(".map-place").forEach(el=>el.remove());
+ Object.keys(placed).forEach(k=>delete placed[k]);
+ question.textContent="Click “New Question” to start.";feedback.textContent="";updateUsed();
+});
+function newQuestion(){
+ const pp=places.filter(p=>placed[p.id]);
+ if(pp.length<2){question.textContent="First, place at least 2 places on your map.";feedback.textContent="💡 Add two or more places, then try again.";return}
+ let a=pp[Math.floor(Math.random()*pp.length)],b=pp[Math.floor(Math.random()*pp.length)];
+ while(a.id===b.id)b=pp[Math.floor(Math.random()*pp.length)];
+ const prompts=[
+ `Where is the ${a.name.toLowerCase()}?`,
+ `Where is the ${b.name.toLowerCase()}?`,
+ `What is next to the ${a.name.toLowerCase()}?`,
+ `What is near the ${b.name.toLowerCase()}?`,
+ `What is across from the ${a.name.toLowerCase()}?`
+ ];
+ question.textContent=prompts[Math.floor(Math.random()*prompts.length)];
+ feedback.textContent="👥 Ask your partner and answer using a complete sentence.";
+}
+document.getElementById("newQuestion").addEventListener("click",newQuestion);
+document.getElementById("showExample").addEventListener("click",()=>{
+ feedback.textContent="Example: “The pharmacy is across from the bookshop.”";
+});
+renderPlaces();
+</script>
+</body>
+</html>
